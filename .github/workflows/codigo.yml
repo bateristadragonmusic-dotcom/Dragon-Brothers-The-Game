@@ -1,0 +1,133 @@
+name: Crear APK Dragon Brothers
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'DragonBrothers.zip'
+      - '.github/workflows/codigo.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Preparar juego
+        run: |
+          mkdir -p www
+          unzip -q DragonBrothers.zip -d www
+          test -f www/index.html
+          test -f www/dragon-brothers-icon.png
+
+      - name: Instalar Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init "Dragon Brothers" com.dragonverse.juego --web-dir=www
+          npx cap add android
+
+      - name: Preparar iconos Android
+        run: |
+          pip install pillow
+          python - <<'PY'
+          from PIL import Image, ImageOps
+          import os
+
+          source = Image.open("www/dragon-brothers-icon.png").convert("RGBA")
+
+          sizes = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192
+          }
+
+          base = "android/app/src/main/res"
+
+          for density, size in sizes.items():
+              folder = f"{base}/mipmap-{density}"
+              os.makedirs(folder, exist_ok=True)
+              icon = ImageOps.fit(source, (size, size))
+              icon.save(f"{folder}/ic_launcher.png")
+              icon.save(f"{folder}/ic_launcher_round.png")
+
+          folder = f"{base}/drawable"
+          os.makedirs(folder, exist_ok=True)
+
+          foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          art = ImageOps.contain(source, (324, 324))
+          foreground.alpha_composite(
+              art, ((432-art.width)//2, (432-art.height)//2)
+          )
+          foreground.save(f"{folder}/ic_launcher_foreground.png")
+
+          folder = f"{base}/mipmap-anydpi-v26"
+          os.makedirs(folder, exist_ok=True)
+
+          xml = '''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>'''
+
+          for name in ["ic_launcher", "ic_launcher_round"]:
+              with open(f"{folder}/{name}.xml", "w") as f:
+                  f.write(xml)
+
+          folder = f"{base}/values"
+          os.makedirs(folder, exist_ok=True)
+
+          with open(f"{folder}/ic_launcher_background.xml", "w") as f:
+              f.write('''<resources>
+              <color name="ic_launcher_background">#173451</color>
+              </resources>''')
+          PY
+
+      - name: Configurar aplicación
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "android/app/src/main/AndroidManifest.xml"
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+
+          root.set(ns + "icon", "@mipmap/ic_launcher")
+          root.set(ns + "roundIcon", "@mipmap/ic_launcher_round")
+
+          for activity in root.iter("activity"):
+              if activity.get(ns + "name", "").endswith("MainActivity"):
+                  activity.set(ns + "screenOrientation", "landscape")
+
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Sincronizar Android
+        run: npx cap sync android
+
+      - name: Compilar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DragonBrothers-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
