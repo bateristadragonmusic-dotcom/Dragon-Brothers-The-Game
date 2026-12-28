@@ -102,19 +102,30 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
 
+          ET.register_namespace(
+              "android",
+              "http://schemas.android.com/apk/res/android"
+          )
+
           path = "android/app/src/main/AndroidManifest.xml"
           tree = ET.parse(path)
           root = tree.getroot()
+
           ns = "{http://schemas.android.com/apk/res/android}"
 
-          root.set(ns + "icon", "@mipmap/ic_launcher")
-          root.set(ns + "roundIcon", "@mipmap/ic_launcher_round")
+          application = root.find("application")
+          application.set(ns + "icon", "@mipmap/ic_launcher")
+          application.set(ns + "roundIcon", "@mipmap/ic_launcher_round")
 
           for activity in root.iter("activity"):
               if activity.get(ns + "name", "").endswith("MainActivity"):
                   activity.set(ns + "screenOrientation", "landscape")
 
-          tree.write(path, encoding="utf-8", xml_declaration=True)
+          tree.write(
+              path,
+              encoding="utf-8",
+              xml_declaration=True
+          )
           PY
 
       - name: Sincronizar Android
