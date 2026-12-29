@@ -1,104 +1,104 @@
 name: Crear APK
 
 on:
-workflow_dispatch:
-push:
-paths:
-- "DragonBrothers.zip"
-- ".github/workflows/build.yml"
+  workflow_dispatch:
+  push:
+    paths:
+      - 'DragonBrothers.zip'
+      - '.github/workflows/build.yml'
 
 jobs:
-apk:
-runs-on: ubuntu-latest
+  apk:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Descargar archivos
-    uses: actions/checkout@v4
+    steps:
+      - name: Descargar archivos
+        uses: actions/checkout@v4
 
-  - name: Preparar Node
-    uses: actions/setup-node@v4
-    with:
-      node-version: 22
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-  - name: Configurar Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: 21
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
 
-  - name: Descomprimir juego
-    run: |
-      mkdir -p www
-      unzip -o DragonBrothers.zip -d www
-      test -f www/index.html
-      test -f www/dragon-brothers-icon.png
+      - name: Descomprimir juego
+        run: |
+          mkdir -p www
+          unzip -o DragonBrothers.zip -d www
+          test -f www/index.html
+          test -f www/dragon-brothers-icon.png
 
-  - name: Preparar Three.js
-    run: |
-      curl -fL https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js -o www/three.min.js
-      sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js#three.min.js#g' www/index.html
+      - name: Preparar Three.js
+        run: |
+          curl -fL https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js -o www/three.min.js
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js#three.min.js#g' www/index.html
 
-  - name: Crear proyecto Android
-    run: |
-      npm init -y
-      npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
-      npx cap init "Dragon Brothers" com.dragonverse.juego --web-dir=www
-      npx cap add android
-      npx cap sync android
+      - name: Crear proyecto Android
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7
+          npx cap init "Dragon Brothers" com.dragonverse.juego --web-dir=www
+          npx cap add android
+          npx cap sync android
 
-  - name: Configurar icono y orientación
-    run: |
-      python -m pip install --quiet Pillow
-      python - <<'PY'
-      from pathlib import Path
-      import xml.etree.ElementTree as ET
-      from PIL import Image
+      - name: Configurar icono y orientación
+        run: |
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          from PIL import Image
 
-      ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
-      a = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          a = "{http://schemas.android.com/apk/res/android}"
 
-      manifest = Path("android/app/src/main/AndroidManifest.xml")
-      tree = ET.parse(manifest)
-      root = tree.getroot()
-      app = root.find("application")
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          app = root.find("application")
 
-      app.set(a + "icon", "@mipmap/ic_launcher")
-      app.set(a + "roundIcon", "@mipmap/ic_launcher_round")
+          app.set(a + "icon", "@mipmap/ic_launcher")
+          app.set(a + "roundIcon", "@mipmap/ic_launcher_round")
 
-      for activity in app.findall("activity"):
-          if activity.get(a + "name") == ".MainActivity":
-              activity.set(a + "screenOrientation", "sensorLandscape")
+          for activity in app.findall("activity"):
+              if activity.get(a + "name") == ".MainActivity":
+                  activity.set(a + "screenOrientation", "sensorLandscape")
 
-      tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
-      res = Path("android/app/src/main/res")
-      src = Image.open("www/dragon-brothers-icon.png").convert("RGBA")
+          res = Path("android/app/src/main/res")
+          src = Image.open("www/dragon-brothers-icon.png").convert("RGBA")
 
-      sizes = {
-          "mdpi": 48,
-          "hdpi": 72,
-          "xhdpi": 96,
-          "xxhdpi": 144,
-          "xxxhdpi": 192
-      }
+          sizes = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192
+          }
 
-      for density, size in sizes.items():
-          folder = res / f"mipmap-{density}"
-          folder.mkdir(parents=True, exist_ok=True)
-          icon = src.resize((size, size), Image.Resampling.LANCZOS)
-          icon.save(folder / "ic_launcher.png")
-          icon.save(folder / "ic_launcher_round.png")
-      PY
+          for density, size in sizes.items():
+              folder = res / f"mipmap-{density}"
+              folder.mkdir(parents=True, exist_ok=True)
+              icon = src.resize((size, size), Image.Resampling.LANCZOS)
+              icon.save(folder / "ic_launcher.png")
+              icon.save(folder / "ic_launcher_round.png")
+          PY
 
-  - name: Compilar APK
-    run: |
-      cd android
-      chmod +x gradlew
-      ./gradlew assembleDebug
+      - name: Compilar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-  - name: Publicar APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: DragonBrothers-APK
-      path: android/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DragonBrothers-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
