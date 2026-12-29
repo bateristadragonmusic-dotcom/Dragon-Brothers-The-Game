@@ -46,6 +46,49 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Pantalla completa
+        run: |
+          cat > android/app/src/main/java/com/dragonverse/juego/MainActivity.java <<'JAVA'
+          package com.dragonverse.juego;
+
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      WindowManager.LayoutParams attrs = getWindow().getAttributes();
+                      attrs.layoutInDisplayCutoutMode =
+                          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                      getWindow().setAttributes(attrs);
+                  }
+                  ocultarBarras();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) ocultarBarras();
+              }
+
+              private void ocultarBarras() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat c =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  c.setSystemBarsBehavior(
+                      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                  c.hide(WindowInsetsCompat.Type.systemBars());
+              }
+          }
+          JAVA
+
       - name: Configurar icono y orientación
         run: |
           python -m pip install --quiet Pillow
