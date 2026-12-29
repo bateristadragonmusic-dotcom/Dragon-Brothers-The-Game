@@ -52,7 +52,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          from PIL import Image
+          from PIL import Image, ImageDraw
 
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           a = "{http://schemas.android.com/apk/res/android}"
@@ -88,6 +88,41 @@ jobs:
               icon = src.resize((size, size), Image.Resampling.LANCZOS)
               icon.save(folder / "ic_launcher.png")
               icon.save(folder / "ic_launcher_round.png")
+
+          # Icono adaptable (Android 8+): reemplaza el predeterminado de Capacitor
+          mask = Image.new("L", src.size, 0)
+          w, h = src.size
+          ImageDraw.Draw(mask).rounded_rectangle([8, 8, w - 9, h - 9], radius=w // 6, fill=255)
+          art = src.copy()
+          art.putalpha(mask)
+
+          for density, size in sizes.items():
+              full = size * 108 // 48
+              inner = size * 66 // 48
+              canvas = Image.new("RGBA", (full, full), (0, 0, 0, 0))
+              small = art.resize((inner, inner), Image.Resampling.LANCZOS)
+              canvas.paste(small, ((full - inner) // 2, (full - inner) // 2), small)
+              canvas.save(res / f"mipmap-{density}" / "ic_launcher_foreground.png")
+
+          xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+          anydpi = res / "mipmap-anydpi-v26"
+          anydpi.mkdir(exist_ok=True)
+          (anydpi / "ic_launcher.xml").write_text(xml)
+          (anydpi / "ic_launcher_round.xml").write_text(xml)
+
+          colors = res / "values" / "ic_launcher_background.xml"
+          colors.write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="ic_launcher_background">#1565D8</color>\n'
+              '</resources>\n'
+          )
           PY
 
       - name: Compilar APK
